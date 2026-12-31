@@ -1,4 +1,5 @@
 import com.vanniktech.maven.publish.AndroidSingleVariantLibrary
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.android.library)
@@ -23,8 +24,8 @@ android {
     }
 
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_21
-        targetCompatibility = JavaVersion.VERSION_21
+        sourceCompatibility = JavaVersion.VERSION_11
+        targetCompatibility = JavaVersion.VERSION_11
     }
 
     buildFeatures {
@@ -35,6 +36,10 @@ android {
 
 kotlin {
     explicitApi()
+    compilerOptions {
+        // Consumers cannot inline our public inline functions into a lower JVM target.
+        jvmTarget.set(JvmTarget.JVM_11)
+    }
 }
 
 mavenPublishing {

@@ -247,7 +247,7 @@ internal class DefaultPerseusNavigator(
             return
         }
         logBefore("resetAllWithKeys keys=${keys.map { it.shortName() }}")
-        val removed = stateHolder.state.resetAllWithKeys(keys)
+        val removed = cancellingRemovedScopes { stateHolder.state.resetAllWithKeys(keys) }
         cleanupRemoved(removed)
         entryRegistry.clearAllTracking()
         syncCurrentKey()
@@ -258,7 +258,7 @@ internal class DefaultPerseusNavigator(
         MainThreadGuard.checkMainThread()
         if (validateProviders) entryRegistry.validateScope(scope)
         logBefore("setRootScope scope=${scope.describe()}")
-        val removed = stateHolder.setRootScope(scope)
+        val removed = cancellingRemovedScopes { stateHolder.setRootScope(scope) }
         cleanupRemoved(removed)
         entryRegistry.clearAllTracking()
         syncCurrentKey()
@@ -278,7 +278,7 @@ internal class DefaultPerseusNavigator(
         }
         if (validateProviders) entryRegistry.validateScope(scope)
         logBefore("replaceCurrentScope scope=${scope.describe()}")
-        val removed = stateHolder.state.replaceCurrentScope(scope)
+        val removed = cancellingRemovedScopes { stateHolder.state.replaceCurrentScope(scope) }
         cleanupRemoved(removed)
         syncCurrentKey()
         logAfter("replaceCurrentScope removed=${removed.size}")
@@ -308,7 +308,7 @@ internal class DefaultPerseusNavigator(
             return
         }
         logBefore("removeScope scopeId=${scopeId.value}")
-        val removed = stateHolder.state.removeScope(scopeId)
+        val removed = cancellingRemovedScopes { stateHolder.state.removeScope(scopeId) }
         cleanupRemoved(removed)
         syncCurrentKey()
         logAfter("removeScope removed=${removed.size}")
@@ -354,6 +354,17 @@ internal class DefaultPerseusNavigator(
         is PopUpTo.Key -> stateHolder.state.popUpToKey(popUpTo.key, popUpTo.inclusive)
         is PopUpTo.KeyType -> stateHolder.state.popUpToKeyType(popUpTo.keyClass, popUpTo.inclusive)
     }
+
+    /** Runs [mutation], then cancels pending results of every scope it removed. */
+    private inline fun cancellingRemovedScopes(mutation: () -> List<NavigationKey>): List<NavigationKey> {
+        val before = attachedScopeIds()
+        val removed = mutation()
+        (before - attachedScopeIds()).forEach(resultBus::cancel)
+        return removed
+    }
+
+    private fun attachedScopeIds(): Set<String> =
+        if (stateHolder.isAttached) stateHolder.state.scopeIds else emptySet()
 
     private fun cleanupRemoved(removed: List<NavigationKey>) {
         if (removed.isNotEmpty()) {

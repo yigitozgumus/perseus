@@ -15,29 +15,33 @@ import kotlinx.coroutines.flow.flow
  * Reliable one-shot result bus for cross-screen result passing.
  *
  * Results are keyed by correlation ID for scoped delivery. A correlation can
- * complete exactly once with either success or cancellation. Completion is kept
- * until an observer consumes it, so observing after a child sends a result is safe.
+ * complete exactly once with either success or cancellation. Each handle keeps its
+ * own stream, so observing after a child completes is safe even once the bus has
+ * dropped the stream because its entry or scope was removed.
  */
 internal class ResultBusAdapter {
 
     private val streams = ConcurrentHashMap<String, ResultStream>()
 
-    /** Complete the given correlation ID with a success value. Duplicate completions are ignored. */
+    /**
+     * Complete the given correlation ID with a success value. Duplicate completions are
+     * ignored, as are results for a correlation that no handle is tracking.
+     */
     fun <R : Any> send(correlationId: String, result: R) {
-        streamFor(correlationId).complete(ResultCompletion.Success(result))
+        streams[correlationId]?.complete(ResultCompletion.Success(result))
     }
 
-    /** Complete the given correlation ID as cancelled. Duplicate completions are ignored. */
+    /**
+     * Complete the given correlation ID as cancelled, unless it already completed, and stop
+     * tracking it. Call when the owning entry or scope is removed.
+     */
     fun cancel(correlationId: String) {
-        streamFor(correlationId).complete(ResultCompletion.Cancelled)
+        streams.remove(correlationId)?.complete(ResultCompletion.Cancelled)
     }
 
     /** Create a [NavigationHandle] that observes results for the given correlation ID. */
     fun createHandle(correlationId: String): NavigationHandle =
         HandleImpl(correlationId, streamFor(correlationId), this)
-
-    suspend fun <T : Any> awaitResult(correlationId: String, type: KClass<T>): PerseusResult<T> =
-        awaitResult(correlationId, streamFor(correlationId), type)
 
     private suspend fun <T : Any> awaitResult(
         correlationId: String,
@@ -49,13 +53,12 @@ internal class ResultBusAdapter {
         if (stream.isComplete) streams.remove(correlationId, stream)
     }
 
-    fun <T : Any> resultFlow(correlationId: String, type: KClass<T>): Flow<PerseusResult<T>> = flow {
-        emit(awaitResult(correlationId, type))
-    }
-
     @Suppress("UNCHECKED_CAST")
-    private fun <R : Any> observeSuccess(correlationId: String): Flow<R> = flow {
-        when (val result = awaitResult(correlationId, Any::class)) {
+    private fun <R : Any> observeSuccess(
+        correlationId: String,
+        stream: ResultStream,
+    ): Flow<R> = flow {
+        when (val result = awaitResult(correlationId, stream, Any::class)) {
             is PerseusResult.Success -> emit(result.value as R)
             PerseusResult.Cancelled -> Unit
         }
@@ -84,7 +87,7 @@ internal class ResultBusAdapter {
         )
         @Suppress("DEPRECATION")
         override fun <R : Any> observeResult(): Flow<R> =
-            resultBus.observeSuccess(correlationId)
+            resultBus.observeSuccess(correlationId, stream)
     }
 
     private class ResultStream {

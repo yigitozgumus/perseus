@@ -56,7 +56,8 @@ public object DefaultNavigationKeyCodec : NavigationKeyCodec {
             }
         }
         return EncodedNavigationKey(
-            className = key::class.qualifiedName ?: key::class.java.name,
+            // Binary name, not qualifiedName: Class.forName needs `Outer$Nested` for nested keys.
+            className = key::class.java.name,
             payload = payload,
         )
     }
