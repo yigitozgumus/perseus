@@ -26,6 +26,23 @@ class DefaultNavigationKeyCodecTest {
         assertEquals(key, decoded)
         assertTrue(decoded is CodecDetailKey)
     }
+
+    @Test
+    fun encodesAndDecodesNestedKeys() {
+        val keys = listOf(CodecRoutes.Home, CodecRoutes.Detail(itemId = 7))
+
+        val decoded = keys.map { DefaultNavigationKeyCodec.decode(DefaultNavigationKeyCodec.encode(it)) }
+
+        assertEquals(keys, decoded)
+    }
+}
+
+sealed interface CodecRoutes : NavigationKey {
+    @Serializable
+    data object Home : CodecRoutes
+
+    @Serializable
+    data class Detail(val itemId: Int) : CodecRoutes
 }
 
 @Serializable

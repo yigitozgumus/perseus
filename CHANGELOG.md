@@ -4,6 +4,18 @@ All notable changes to Perseus will be documented in this file.
 
 Perseus follows semantic versioning once a stable `1.0.0` API is published. Before `1.0.0`, minor versions may include source or binary breaking API changes.
 
+## 0.1.2
+
+### Changed
+
+- Library bytecode now targets JVM 11 instead of 21, so apps targeting JVM 11 or 17 can call the inline APIs.
+
+### Fixed
+
+- Keys nested inside a class or sealed interface now restore from saved state and Fragment arguments. Previously the whole stack fell back to its initial scope.
+- Removing or replacing a scope without a result now completes its pending handle as `Cancelled` instead of leaving `awaitResult` suspended.
+- Closed screens and scopes no longer leave unobserved result streams in memory.
+
 ## 0.1.1
 
 - Centralized library version in `gradle.properties`.

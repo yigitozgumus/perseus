@@ -3,6 +3,7 @@ package com.yigitozgumus.perseus.internal
 import com.yigitozgumus.perseus.PerseusResult
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -105,5 +106,44 @@ class ResultBusAdapterTest {
         withTimeout(1_000) { handle.awaitResult(String::class) }
 
         assertEquals(0, bus.streamCount())
+    }
+
+    @Test
+    fun cancelledStreamsAreDroppedWithoutBeingObserved() {
+        val bus = ResultBusAdapter()
+        repeat(10) { bus.createHandle("correlation-$it") }
+
+        repeat(10) { bus.cancel("correlation-$it") }
+        bus.send("correlation-0", "late")
+
+        assertEquals(0, bus.streamCount())
+    }
+
+    @Test
+    fun resultSentBeforeRemovalIsStillDeliveredToHandle() = runBlocking {
+        val bus = ResultBusAdapter()
+        val handle = bus.createHandle("correlation-a")
+
+        bus.send("correlation-a", "ready")
+        bus.cancel("correlation-a")
+
+        assertEquals(0, bus.streamCount())
+        assertEquals(PerseusResult.Success("ready"), withTimeout(1_000) { handle.awaitResult(String::class) })
+        assertEquals(PerseusResult.Success("ready"), withTimeout(1_000) { handle.awaitResult(String::class) })
+    }
+
+    @Test
+    @Suppress("DEPRECATION")
+    fun observeResultCompletesAfterRemoval() = runBlocking {
+        val bus = ResultBusAdapter()
+        val sent = bus.createHandle("correlation-a")
+        val cancelled = bus.createHandle("correlation-b")
+
+        bus.send("correlation-a", "ready")
+        bus.cancel("correlation-a")
+        bus.cancel("correlation-b")
+
+        assertEquals(listOf("ready"), withTimeout(1_000) { sent.observeResult<String>().toList() })
+        assertEquals(emptyList<String>(), withTimeout(1_000) { cancelled.observeResult<String>().toList() })
     }
 }

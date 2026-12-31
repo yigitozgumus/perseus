@@ -67,6 +67,9 @@ internal class PerseusNavigationState private constructor(
     val currentScope: StackScopeSnapshot
         get() = currentScopeState.toSnapshot()
 
+    val scopeIds: Set<String>
+        get() = scopeStack.mapTo(mutableSetOf()) { it.id }
+
     val currentBackBehavior: PerseusBackBehavior
         get() = currentScopeState.backBehavior
 
